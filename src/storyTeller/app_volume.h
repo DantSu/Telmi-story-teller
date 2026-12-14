@@ -40,4 +40,14 @@ bool app_volume_checkDisplay(void) {
     return false;
 }
 
+// Silent clamp to the active max volume (e.g. Night Mode cap); no HUD flash.
+bool app_volume_enforceCap(void) {
+    int cap = parameters_getAudioVolumeMax();
+    if (app_volume_getCurrent() > cap) {
+        settings_setVolume(cap, true);
+        return true;
+    }
+    return false;
+}
+
 #endif // STORYTELLER_APP_VOLUME__

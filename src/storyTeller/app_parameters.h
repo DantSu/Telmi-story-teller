@@ -5,6 +5,8 @@
 
 static double app_parameters_audioVolumeStartup = 0.3;
 static double app_parameters_audioVolumeMax = 0.6;
+static double app_parameters_audioVolumeMaxNightMode = -1.0;
+static bool app_parameters_nightModeActive = false;
 static double app_parameters_systemAudioVolumeMax = 25.0;
 static double app_parameters_screenBrightnessStartup = 0.3;
 static double app_parameters_screenBrightnessMax = 0.6;
@@ -19,12 +21,26 @@ static bool app_parameters_musicDisableRepeatModes = false;
 
 #define APP_PARAMETERS_PATH "/mnt/SDCARD/Saves/.parameters"
 
+void parameters_setNightModeActive(bool active) {
+    app_parameters_nightModeActive = active;
+}
+
+bool parameters_isNightModeActive(void) {
+    return app_parameters_nightModeActive;
+}
+
 int parameters_getAudioVolumeStartup() {
     return (int) (app_parameters_audioVolumeStartup * app_parameters_systemAudioVolumeMax + 0.5);
 }
 
 int parameters_getAudioVolumeMax() {
-    return (int) (app_parameters_audioVolumeMax * app_parameters_systemAudioVolumeMax + 0.5);
+    double cap = app_parameters_audioVolumeMax;
+    if (app_parameters_nightModeActive &&
+        app_parameters_audioVolumeMaxNightMode >= 0.0 &&
+        app_parameters_audioVolumeMaxNightMode < cap) {
+        cap = app_parameters_audioVolumeMaxNightMode;
+    }
+    return (int) (cap * app_parameters_systemAudioVolumeMax + 0.5);
 }
 
 int parameters_getSystemAudioVolumeMax(void) {
@@ -79,28 +95,29 @@ bool parameters_getMusicDisableRepeatModes() {
     return app_parameters_musicDisableRepeatModes;
 }
 
+static void parameters_readBool(cJSON *parameters, const char *key, bool *dest) {
+    cJSON *item = cJSON_GetObjectItem(parameters, key);
+    if (item != NULL && !cJSON_IsNull(item)) {
+        json_getBool(parameters, key, dest);
+    }
+}
+
 void parameters_init(void) {
     cJSON *parameters = json_load(APP_PARAMETERS_PATH);
     if (parameters != NULL) {
         json_getDouble(parameters, "audioVolumeStartup", &app_parameters_audioVolumeStartup);
         json_getDouble(parameters, "audioVolumeMax", &app_parameters_audioVolumeMax);
+        json_getDouble(parameters, "audioVolumeMaxNightMode", &app_parameters_audioVolumeMaxNightMode);
         json_getDouble(parameters, "screenBrightnessStartup", &app_parameters_screenBrightnessStartup);
         json_getDouble(parameters, "screenBrightnessMax", &app_parameters_screenBrightnessMax);
         json_getInt(parameters, "screenOnInactivityTime", &app_parameters_screenOnInactivityTime);
         json_getInt(parameters, "screenOffInactivityTime", &app_parameters_screenOffInactivityTime);
         json_getInt(parameters, "musicInactivityTime", &app_parameters_musicInactivityTime);
-        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "storyDisplayTiles"))) {
-            json_getBool(parameters, "storyDisplayTiles", &app_parameters_storyDisplayTiles);
-        }
-        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "storyDisableNightMode"))) {
-            json_getBool(parameters, "storyDisableNightMode", &app_parameters_storyDisableNightMode);
-        }
-        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "storyDisableTimeline"))) {
-            json_getBool(parameters, "storyDisableTimeline", &app_parameters_storyDisableTimeline);
-        }
-        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "musicDisableRepeatModes"))) {
-            json_getBool(parameters, "musicDisableRepeatModes", &app_parameters_musicDisableRepeatModes);
-        }
+        parameters_readBool(parameters, "storyDisplayTiles", &app_parameters_storyDisplayTiles);
+        parameters_readBool(parameters, "storyDisableNightMode", &app_parameters_storyDisableNightMode);
+        parameters_readBool(parameters, "storyDisableTimeline", &app_parameters_storyDisableTimeline);
+        parameters_readBool(parameters, "musicDisableRepeatModes", &app_parameters_musicDisableRepeatModes);
+        cJSON_Delete(parameters);
     }
 }
 

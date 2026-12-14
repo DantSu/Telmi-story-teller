@@ -79,6 +79,7 @@ int main(int argc, char *argv[]) {
         bool forceRefreshScreen = applock_checkLock();
         forceRefreshScreen = app_volume_checkDisplay() || forceRefreshScreen;
         forceRefreshScreen = app_brightness_checkDisplay() || forceRefreshScreen;
+        app_volume_enforceCap();
         app_update();
         headphone_check();
 

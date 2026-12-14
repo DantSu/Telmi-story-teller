@@ -14,14 +14,17 @@
 #include "./app_autosleep.h"
 #include "./app_lock.h"
 #include "./app_parameters.h"
+#include "./app_volume.h"
 #include "./sdl_helper.h"
 #include "./array_helper.h"
 #include "./time_helper.h"
 #include "./logs_helper.h"
+#include "system/settings.h"
 
 #define SYSTEM_RESOURCES "/mnt/SDCARD/.tmp_update/res/"
 #define STORIES_RESOURCES "/mnt/SDCARD/Stories/"
 #define STORIES_SAVES "/mnt/SDCARD/Saves/Stories/"
+#define STORIES_VOLUMES "/mnt/SDCARD/Saves/Stories/.volumes/"
 
 #define STORIES_DISPLAY_MODE_SINGLE 0
 #define STORIES_DISPLAY_MODE_TILES 1
@@ -77,6 +80,9 @@ static long int storyScreenEnableEndTime = 0;
 
 static long storyLastPlayingTime = 0;
 static int storyPlayingTime = 0;
+
+static int storyVolumeOffset = 0;
+static int storyVolumeBaseline = -1; // -1 => baseline not captured (no active story)
 
 static void (*callback_stories_autoplay)(void);
 
@@ -271,12 +277,83 @@ void stories_loadCurrentSession() {
     storiesHasSaveList[storyIndex] = false;
 }
 
+static void stories_volumeOffset_path(char *out) {
+    sprintf(out, "%s%s", STORIES_VOLUMES, storiesList[storyIndex]);
+}
+
+static int stories_volumeOffset_clamp(int v) {
+    int cap = parameters_getAudioVolumeMax();
+    if (v > cap) return cap;
+    if (v < 0) return 0;
+    return v;
+}
+
+void stories_volumeOffset_load(void) {
+    storyVolumeOffset = 0;
+    if (storiesCount == 0) {
+        return;
+    }
+    char path[STR_MAX];
+    stories_volumeOffset_path(path);
+    cJSON *json = json_load(path);
+    if (json != NULL) {
+        json_getInt(json, "offset", &storyVolumeOffset);
+        cJSON_Delete(json);
+    }
+}
+
+void stories_volumeOffset_save(void) {
+    if (storiesCount == 0) {
+        return;
+    }
+    char path[STR_MAX];
+    stories_volumeOffset_path(path);
+    if (storyVolumeOffset == 0) {
+        remove(path);
+        return;
+    }
+    file_save(path, "{\"offset\":%d}", storyVolumeOffset);
+}
+
+void stories_volumeOffset_applyFresh(void) {
+    storyVolumeBaseline = settings.volume;
+    int target = stories_volumeOffset_clamp(storyVolumeBaseline + storyVolumeOffset);
+    settings_setVolume(target, true);
+}
+
+void stories_volumeOffset_applyResume(void) {
+    int inferred = settings.volume - storyVolumeOffset;
+    if (inferred < 0) inferred = 0;
+    storyVolumeBaseline = inferred;
+    app_volume_enforceCap();
+}
+
+void stories_volumeOffset_track(void) {
+    if (storyVolumeBaseline < 0) {
+        return;
+    }
+    int newOffset = settings.volume - storyVolumeBaseline;
+    if (newOffset != storyVolumeOffset) {
+        storyVolumeOffset = newOffset;
+    }
+}
+
+void stories_volumeOffset_restore(void) {
+    if (storyVolumeBaseline < 0) {
+        return;
+    }
+    stories_volumeOffset_save();
+    settings_setVolume(stories_volumeOffset_clamp(storyVolumeBaseline), true);
+    storyVolumeBaseline = -1;
+    storyVolumeOffset = 0;
+}
 
 void stories_nightMode_reset(void) {
     storiesNightModeEnabled = false;
     storiesNightModePlaying = false;
     storyShowTimeline = false;
     storiesNightModeIndex = 0;
+    parameters_setNightModeActive(false);
     for (int i = 0; i < MAX_STORIES_NIGHT_MODE; ++i) {
         storiesNightModePlaylist[i][0] = '\0';
     }
@@ -321,6 +398,8 @@ void stories_nightMode_play(void) {
 
 void stories_nightMode_resume(void) {
     autosleep_lock();
+    parameters_setNightModeActive(true);
+    app_volume_enforceCap();
 
     video_displayBlackScreen();
     display_setScreen(false);
@@ -870,6 +949,15 @@ void stories_load(void) {
 
     stories_loadCurrentSession();
 
+    if (!storiesNightModeEnabled && storyVolumeBaseline < 0) {
+        stories_volumeOffset_load();
+        if (storyActionKey[0] == '\0') {
+            stories_volumeOffset_applyFresh();
+        } else {
+            stories_volumeOffset_applyResume();
+        }
+    }
+
     char story_path[STR_MAX];
     sprintf(story_path, "%s%s/nodes.json", STORIES_RESOURCES, storiesList[storyIndex]);
     storyJson = json_load(story_path);
@@ -1218,10 +1306,14 @@ void stories_save(void) {
             stories_pause();
         }
     }
+    stories_volumeOffset_track();
+    stories_volumeOffset_save();
     stories_saveSession(APP_SAVEFILE);
 }
 
 void stories_reset(void) {
+    stories_volumeOffset_track();
+    stories_volumeOffset_restore();
     callback_stories_audio_hook = NULL;
     storyAutoplay = false;
     storyOkAction = true;
@@ -1256,6 +1348,7 @@ bool stories_callCallback(void) {
 }
 
 void stories_update(void) {
+    stories_volumeOffset_track();
     if (!stories_callCallback()) {
         stories_screenUpdate();
     }
@@ -1278,6 +1371,7 @@ void stories_init(void) {
     }
 
     mkdirs(STORIES_SAVES);
+    mkdirs(STORIES_VOLUMES);
 
     int i = 0;
     DIR *d;
@@ -1339,6 +1433,8 @@ void stories_init(void) {
 
 void stories_initNightMode(void) {
     storiesNightModeEnabled = true;
+    parameters_setNightModeActive(true);
+    app_volume_enforceCap();
     stories_init();
 }
 
