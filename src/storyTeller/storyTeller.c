@@ -70,10 +70,18 @@ int main(int argc, char *argv[]) {
     bool menuPreventDefault = false;
     bool startPowerPressed = false;
     long startPowerPressedTime = 0;
+    bool startHoldPressed = false;
+    bool startHoldTriggered = false;
+    long startHoldPressedTime = 0;
 
     while (1) {
         if (autosleep_isSleepingTime() || (startPowerPressed && (get_time() - startPowerPressedTime) > 1)) {
             goto exit_loop;
+        }
+
+        if (startHoldPressed && !startHoldTriggered && (get_time() - startHoldPressedTime) >= 1) {
+            startHoldTriggered = true;
+            app_clearCurrentSave();
         }
 
         bool forceRefreshScreen = applock_checkLock();
@@ -100,6 +108,14 @@ int main(int argc, char *argv[]) {
                             if (!applock_isLocked()) {
                                 startPowerPressedTime = get_time();
                                 startPowerPressed = true;
+                            }
+                            break;
+                        case HW_BTN_START:
+                        case HW_BTN_SELECT:
+                            if (!applock_isLocked() && app_canClearCurrentSave()) {
+                                startHoldPressedTime = get_time();
+                                startHoldPressed = true;
+                                startHoldTriggered = false;
                             }
                             break;
                     }
@@ -146,11 +162,15 @@ int main(int argc, char *argv[]) {
                             }
                             break;
                         case HW_BTN_START:
-                        case HW_BTN_SELECT:
-                            if (time_wait()) {
+                        case HW_BTN_SELECT: {
+                            bool wasTriggered = startHoldTriggered;
+                            startHoldPressed = false;
+                            startHoldTriggered = false;
+                            if (!wasTriggered && time_wait()) {
                                 app_pause();
                             }
                             break;
+                        }
                         case HW_BTN_A:
                         case HW_BTN_B:
                             if (time_wait()) {

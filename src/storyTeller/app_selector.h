@@ -245,6 +245,16 @@ void app_save(void) {
     }
 }
 
+bool app_canClearCurrentSave(void) {
+    return appOpened && appIndex == APP_STORIES && stories_canClearCurrentSave();
+}
+
+void app_clearCurrentSave(void) {
+    if (app_canClearCurrentSave()) {
+        stories_clearCurrentSave();
+    }
+}
+
 void app_init(void) {
     cJSON *savedState = json_load(APP_SAVEFILE);
     if (json_getInt(savedState, "app", &appIndex)) {
