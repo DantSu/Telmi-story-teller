@@ -16,6 +16,7 @@ static bool app_parameters_storyDisplayTiles = false;
 static bool app_parameters_storyDisableNightMode = false;
 static bool app_parameters_storyDisableTimeline = false;
 static bool app_parameters_musicDisableRepeatModes = false;
+static bool app_parameters_storyAutoNextEpisode = false;
 
 #define APP_PARAMETERS_PATH "/mnt/SDCARD/Saves/.parameters"
 
@@ -79,6 +80,10 @@ bool parameters_getMusicDisableRepeatModes() {
     return app_parameters_musicDisableRepeatModes;
 }
 
+bool parameters_getStoryAutoNextEpisode(void) {
+    return app_parameters_storyAutoNextEpisode;
+}
+
 void parameters_init(void) {
     cJSON *parameters = json_load(APP_PARAMETERS_PATH);
     if (parameters != NULL) {
@@ -101,6 +106,10 @@ void parameters_init(void) {
         if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "musicDisableRepeatModes"))) {
             json_getBool(parameters, "musicDisableRepeatModes", &app_parameters_musicDisableRepeatModes);
         }
+        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "storyAutoNextEpisode"))) {
+            json_getBool(parameters, "storyAutoNextEpisode", &app_parameters_storyAutoNextEpisode);
+        }
+        cJSON_Delete(parameters);
     }
 }
 
