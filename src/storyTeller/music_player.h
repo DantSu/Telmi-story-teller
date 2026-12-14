@@ -500,7 +500,7 @@ void musicplayer_save(void) {
 
     if (audio_isPlaying()) {
         if (!audio_isPaused()) {
-            musicplayer_pause();
+            audio_pauseImmediate();
         }
     }
 

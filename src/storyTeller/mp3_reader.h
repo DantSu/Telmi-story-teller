@@ -266,6 +266,10 @@ static void mp3_scanCache_set(const char *path, mpg123_handle *handle, double du
 #define MP3_AUDIO_SAMPLE_RATE 44100
 #define MP3_AUDIO_CHANNELS 2
 #define MP3_AUDIO_BUFFER_SAMPLES 4096
+#define AUDIO_SMOOTH_FADE_MS 150
+
+#define AUDIO_FADE_NONE 0
+#define AUDIO_FADE_PAUSE 1
 
 static mpg123_handle *mpg = NULL;
 static int mpgFd = -1;
@@ -277,6 +281,68 @@ static bool isPaused = false;
 static bool isFinished = true;
 static bool seekRequested = false;
 static double seekTarget = 0.0;
+static float audioGainCurrent = 1.0f;
+static float audioGainTarget = 1.0f;
+static float audioGainStep = 0.0f;
+static int audioFadeAction = AUDIO_FADE_NONE;
+
+static void audio_setGainRampLocked(float target, int durationMs, int action) {
+    if (target < 0.0f) target = 0.0f;
+    if (target > 1.0f) target = 1.0f;
+    audioGainTarget = target;
+    audioFadeAction = action;
+    if (durationMs <= 0) {
+        audioGainCurrent = target;
+        audioGainStep = 0.0f;
+        if (action == AUDIO_FADE_PAUSE) {
+            isPaused = true;
+            audioFadeAction = AUDIO_FADE_NONE;
+        }
+        return;
+    }
+    long frames = ((long) MP3_AUDIO_SAMPLE_RATE * (long) durationMs) / 1000L;
+    if (frames < 1) frames = 1;
+    audioGainStep = (target - audioGainCurrent) / (float) frames;
+    if (audioGainStep == 0.0f && action == AUDIO_FADE_PAUSE) {
+        isPaused = true;
+        audioFadeAction = AUDIO_FADE_NONE;
+    }
+}
+
+static void audio_applyGainLocked(Uint8 *stream, size_t doneBytes, int totalLen) {
+    if (audioGainStep == 0.0f && audioGainCurrent >= 0.9999f && audioFadeAction == AUDIO_FADE_NONE) {
+        return;
+    }
+    int16_t *samples = (int16_t *) stream;
+    size_t frames = doneBytes / (sizeof(int16_t) * MP3_AUDIO_CHANNELS);
+    for (size_t f = 0; f < frames; ++f) {
+        float g = audioGainCurrent;
+        if (g < 0.0f) g = 0.0f;
+        if (g > 1.0f) g = 1.0f;
+        int idx = (int) (f * MP3_AUDIO_CHANNELS);
+        samples[idx] = (int16_t) ((float) samples[idx] * g);
+        samples[idx + 1] = (int16_t) ((float) samples[idx + 1] * g);
+
+        if (audioGainStep != 0.0f) {
+            audioGainCurrent += audioGainStep;
+            bool reached = (audioGainStep > 0.0f && audioGainCurrent >= audioGainTarget) ||
+                           (audioGainStep < 0.0f && audioGainCurrent <= audioGainTarget);
+            if (reached) {
+                audioGainCurrent = audioGainTarget;
+                audioGainStep = 0.0f;
+                if (audioFadeAction == AUDIO_FADE_PAUSE) {
+                    isPaused = true;
+                    audioFadeAction = AUDIO_FADE_NONE;
+                    size_t usedBytes = (f + 1) * sizeof(int16_t) * MP3_AUDIO_CHANNELS;
+                    if (usedBytes < (size_t) totalLen) {
+                        memset(stream + usedBytes, 0, (size_t) totalLen - usedBytes);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+}
 
 #define AUDIO_DURATION_CACHE_SIZE 128
 
@@ -312,6 +378,8 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
         off_t frame = mp3_frameForTime(mpg, seekTarget);
         if (mpg123_seek_frame(mpg, frame, SEEK_SET) >= 0) {
             currentPosition = seekTarget;
+            audioGainCurrent = 0.0f;
+            audio_setGainRampLocked(1.0f, AUDIO_SMOOTH_FADE_MS, AUDIO_FADE_NONE);
         }
     }
     if (mpg == NULL) {
@@ -331,6 +399,7 @@ static void audio_callback(void *userdata, Uint8 *stream, int len) {
             if (done < (size_t) len) {
                 memset(stream + done, 0, len - (int) done);
             }
+            audio_applyGainLocked(stream, done, len);
             currentPosition += (double) done / (2.0 * (double) MP3_AUDIO_CHANNELS * (double) MP3_AUDIO_SAMPLE_RATE);
         } else {
             memset(stream, 0, len);
@@ -359,6 +428,10 @@ static void audio_closeLocked(void) {
     seekRequested = false;
     seekTarget = 0.0;
     currentPosition = 0.0;
+    audioGainCurrent = 1.0f;
+    audioGainTarget = 1.0f;
+    audioGainStep = 0.0f;
+    audioFadeAction = AUDIO_FADE_NONE;
 }
 
 double audio_duration_cache_get(const char *path) {
@@ -403,15 +476,27 @@ bool audio_isPlaying(void) {
 
 bool audio_isPaused(void) {
     pthread_mutex_lock(&audioMutex);
-    bool paused = isPaused;
+    bool paused = isPaused || audioFadeAction == AUDIO_FADE_PAUSE;
     pthread_mutex_unlock(&audioMutex);
     return paused;
 }
 
 void audio_pause(void) {
     pthread_mutex_lock(&audioMutex);
+    if (isPlaying && !isFinished && !isPaused) {
+        audio_setGainRampLocked(0.0f, AUDIO_SMOOTH_FADE_MS, AUDIO_FADE_PAUSE);
+    }
+    pthread_mutex_unlock(&audioMutex);
+}
+
+void audio_pauseImmediate(void) {
+    pthread_mutex_lock(&audioMutex);
     if (isPlaying && !isFinished) {
         isPaused = true;
+        audioGainCurrent = 0.0f;
+        audioGainTarget = 0.0f;
+        audioGainStep = 0.0f;
+        audioFadeAction = AUDIO_FADE_NONE;
     }
     pthread_mutex_unlock(&audioMutex);
 }
@@ -419,6 +504,7 @@ void audio_pause(void) {
 void audio_resume(void) {
     pthread_mutex_lock(&audioMutex);
     isPaused = false;
+    audio_setGainRampLocked(1.0f, AUDIO_SMOOTH_FADE_MS, AUDIO_FADE_NONE);
     pthread_mutex_unlock(&audioMutex);
 }
 
@@ -515,6 +601,8 @@ void audio_play_path(char *soundPath, double position, bool askDuration) {
                 isPaused = false;
                 isFinished = false;
                 seekRequested = false;
+                audioGainCurrent = 0.0f;
+                audio_setGainRampLocked(1.0f, AUDIO_SMOOTH_FADE_MS, AUDIO_FADE_NONE);
             } else {
                 writeLog("mp3_reader", "mpg123_open_fd failed");
                 mpg123_delete(handle);

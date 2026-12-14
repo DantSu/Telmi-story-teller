@@ -1215,7 +1215,7 @@ void stories_save(void) {
 
     if (audio_isPlaying()) {
         if (!audio_isPaused()) {
-            stories_pause();
+            audio_pauseImmediate();
         }
     }
     stories_saveSession(APP_SAVEFILE);
