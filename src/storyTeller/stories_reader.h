@@ -56,6 +56,8 @@ static char **storiesList = NULL;
 static bool *storiesHasSaveList = NULL;
 static int storiesCount = 0;
 static int storyIndex = 0;
+static int *storiesCategoryStarts = NULL;
+static int storiesCategoryCount = 0;
 
 static cJSON *storyJson = NULL;
 static bool hasInventory = false;
@@ -269,6 +271,61 @@ void stories_loadCurrentSession() {
     sprintf(jsonPath, "%s%s", STORIES_SAVES, storiesList[storyIndex]);
     stories_loadSession(jsonPath);
     storiesHasSaveList[storyIndex] = false;
+}
+
+static void stories_extractCategory(const char *dirName, char *out, size_t outSize) {
+    if (outSize == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (dirName == NULL || dirName[0] == '\0' || dirName[0] == '_') {
+        return;
+    }
+    const char *sep = strchr(dirName, '_');
+    if (sep == NULL) {
+        return;
+    }
+    size_t len = (size_t) (sep - dirName);
+    if (len >= outSize) {
+        len = outSize - 1;
+    }
+    memcpy(out, dirName, len);
+    out[len] = '\0';
+}
+
+static void stories_buildCategories(void) {
+    if (storiesCategoryStarts != NULL) {
+        free(storiesCategoryStarts);
+        storiesCategoryStarts = NULL;
+    }
+    storiesCategoryCount = 0;
+    if (storiesCount <= 0) {
+        return;
+    }
+    storiesCategoryStarts = (int *) malloc(storiesCount * sizeof(int));
+    char lastCat[STR_DIRNAME] = {'\0'};
+    char curCat[STR_DIRNAME] = {'\0'};
+    for (int i = 0; i < storiesCount; ++i) {
+        stories_extractCategory(storiesList[i], curCat, sizeof(curCat));
+        if (i == 0 || strcmp(curCat, lastCat) != 0) {
+            storiesCategoryStarts[storiesCategoryCount++] = i;
+            strcpy(lastCat, curCat);
+        }
+    }
+}
+
+static int stories_getCurrentCategoryIndex(void) {
+    if (storiesCategoryCount <= 0) {
+        return 0;
+    }
+    int catIdx = storiesCategoryCount - 1;
+    for (int i = 1; i < storiesCategoryCount; ++i) {
+        if (storyIndex < storiesCategoryStarts[i]) {
+            catIdx = i - 1;
+            break;
+        }
+    }
+    return catIdx;
 }
 
 
@@ -960,6 +1017,11 @@ void stories_title_tiles(void) {
     if (storiesNightModeEnabled) {
         stories_nightMode_screenDisplayCount();
     }
+    char catLabel[STR_DIRNAME];
+    stories_extractCategory(storiesList[storyIndex], catLabel, sizeof(catLabel));
+    if (catLabel[0] != '\0') {
+        video_screenWriteFont(catLabel, fontRegular16, colorWhite60, 33, 456, SDL_ALIGN_LEFT);
+    }
     video_screenWriteFont(writePage, fontRegular16, colorWhite60, 606, 456, SDL_ALIGN_RIGHT);
     video_applyToVideo();
 }
@@ -1029,6 +1091,38 @@ void stories_changeTitle(int direction) {
         storyIndex += direction;
         stories_title();
     }
+}
+
+void stories_jumpPage(int direction) {
+    if (storiesCount == 0 || storyAutoplay || storyActionKey[0] != '\0') {
+        return;
+    }
+    if (storiesDiplayMode == STORIES_DISPLAY_MODE_TILES) {
+        int totalPages = (storiesCount + 8) / 9;
+        if (totalPages <= 1) {
+            return;
+        }
+        int curPage = storyIndex / 9;
+        int nextPage = (curPage + direction + totalPages) % totalPages;
+        storyIndex = nextPage * 9;
+        stories_title();
+    } else {
+        stories_changeTitle(direction * 5);
+    }
+}
+
+void stories_jumpCategory(int direction) {
+    if (storiesCount == 0 || storyAutoplay || storyActionKey[0] != '\0') {
+        return;
+    }
+    if (storiesCategoryCount <= 1) {
+        stories_jumpPage(direction);
+        return;
+    }
+    int curCat = stories_getCurrentCategoryIndex();
+    int nextCat = (curCat + direction + storiesCategoryCount) % storiesCategoryCount;
+    storyIndex = storiesCategoryStarts[nextCat];
+    stories_title();
 }
 
 void stories_up(void) {
@@ -1311,6 +1405,7 @@ void stories_init(void) {
     closedir(d);
 
     sort(storiesList, storiesCount);
+    stories_buildCategories();
 
     for (int j = 0; j < storiesCount; ++j) {
         storiesHasSaveList[j] = false;
