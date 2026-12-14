@@ -16,6 +16,8 @@ static bool app_parameters_storyDisplayTiles = false;
 static bool app_parameters_storyDisableNightMode = false;
 static bool app_parameters_storyDisableTimeline = false;
 static bool app_parameters_musicDisableRepeatModes = false;
+static bool app_parameters_autoOpenStories = false;
+static bool app_parameters_autoLockDuringPlayback = false;
 
 #define APP_PARAMETERS_PATH "/mnt/SDCARD/Saves/.parameters"
 
@@ -79,6 +81,14 @@ bool parameters_getMusicDisableRepeatModes() {
     return app_parameters_musicDisableRepeatModes;
 }
 
+bool parameters_getAutoOpenStories(void) {
+    return app_parameters_autoOpenStories;
+}
+
+bool parameters_getAutoLockDuringPlayback(void) {
+    return app_parameters_autoLockDuringPlayback;
+}
+
 void parameters_init(void) {
     cJSON *parameters = json_load(APP_PARAMETERS_PATH);
     if (parameters != NULL) {
@@ -101,6 +111,13 @@ void parameters_init(void) {
         if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "musicDisableRepeatModes"))) {
             json_getBool(parameters, "musicDisableRepeatModes", &app_parameters_musicDisableRepeatModes);
         }
+        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "autoOpenStories"))) {
+            json_getBool(parameters, "autoOpenStories", &app_parameters_autoOpenStories);
+        }
+        if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "autoLockDuringPlayback"))) {
+            json_getBool(parameters, "autoLockDuringPlayback", &app_parameters_autoLockDuringPlayback);
+        }
+        cJSON_Delete(parameters);
     }
 }
 

@@ -5,6 +5,7 @@
 
 static bool app_lock_IsLocked = false;
 static bool app_lock_IsRecentlyUnlocked = false;
+static bool app_lock_autoEngaged = false;
 static long app_lock_Timer = 0;
 static long app_lock_ChangedTimer = 0;
 
@@ -37,6 +38,7 @@ bool applock_stopTimer(void) {
 bool applock_lock(void) {
     applock_stopTimer();
     app_lock_IsLocked = true;
+    app_lock_autoEngaged = false;
     app_lock_ChangedTimer = get_time();
     return true;
 }
@@ -48,10 +50,33 @@ void applock_stopLockChangedTimer(void) {
 
 bool applock_unlock(void) {
     app_lock_IsLocked = false;
+    app_lock_autoEngaged = false;
     applock_stopTimer();
     app_lock_IsRecentlyUnlocked = true;
     app_lock_ChangedTimer = get_time();
     return true;
+}
+
+// Silently engage child lock during screen-off playback (no HUD flash / screen wake).
+void applock_autoLockSilent(void) {
+    if (!app_lock_IsLocked) {
+        app_lock_IsLocked = true;
+        app_lock_autoEngaged = true;
+        app_lock_Timer = 0;
+        app_lock_ChangedTimer = 0;
+        app_lock_IsRecentlyUnlocked = false;
+    }
+}
+
+// Unlock automatically when returning to a menu, only if lock was auto-engaged.
+void applock_autoUnlockIfAuto(void) {
+    if (app_lock_IsLocked && app_lock_autoEngaged) {
+        app_lock_IsLocked = false;
+        app_lock_autoEngaged = false;
+        app_lock_Timer = 0;
+        app_lock_ChangedTimer = 0;
+        app_lock_IsRecentlyUnlocked = false;
+    }
 }
 
 bool applock_checkLock(void) {

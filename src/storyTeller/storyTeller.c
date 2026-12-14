@@ -108,6 +108,8 @@ int main(int argc, char *argv[]) {
                 case RELEASED:
                     if (applock_isLocked()) {
                         if (ev.code == HW_BTN_MENU) {
+                            isMenuPressed = false;
+                            menuPreventDefault = false;
                             forceRefreshScreen = applock_stopTimer() || forceRefreshScreen;
                         }
                         break;

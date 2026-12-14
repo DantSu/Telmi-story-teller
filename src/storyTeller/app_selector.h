@@ -247,7 +247,14 @@ void app_save(void) {
 
 void app_init(void) {
     cJSON *savedState = json_load(APP_SAVEFILE);
-    if (json_getInt(savedState, "app", &appIndex)) {
+    bool hasSaved = json_getInt(savedState, "app", &appIndex);
+    if (savedState != NULL) {
+        cJSON_Delete(savedState);
+    }
+    if (hasSaved) {
+        app_ok();
+    } else if (parameters_getAutoOpenStories()) {
+        appIndex = APP_STORIES;
         app_ok();
     } else {
         app_refreshScreen();
