@@ -43,8 +43,31 @@ static int musicPlayerRepeatMode = MUSICPLAYER_REPEAT_ALL;
 static int musicPlayerDrawInterfaceTime = 0;
 static long int musicPlayerScreenUpdateTime = 0;
 static long int musicPlayerLastActivity = 0;
+static long int musicPlayerSleepTimerEnd = 0; // 0 = timer disabled
 
 static void (*callback_musicplayer_autoplay)(void);
+
+void musicplayer_sleepTimer_arm(void) {
+    int minutes = parameters_getMusicSleepTimerMinutes();
+    musicPlayerSleepTimerEnd = (minutes > 0) ? (get_time() + (long int) minutes * 60L) : 0;
+}
+
+void musicplayer_sleepTimer_clear(void) {
+    musicPlayerSleepTimerEnd = 0;
+    audio_cancelSleepFade();
+}
+
+bool musicplayer_sleepTimer_check(void) {
+    if (audio_isSleepFadeCompleted()) {
+        musicplayer_sleepTimer_clear();
+        autosleep_forceSleep();
+        return true;
+    }
+    if (musicPlayerSleepTimerEnd > 0 && !audio_isSleepFadeActive() && get_time() >= musicPlayerSleepTimerEnd) {
+        audio_startSleepFade(parameters_getSleepFadeSeconds());
+    }
+    return false;
+}
 
 
 void musicplayer_saveSession(void) {
@@ -258,6 +281,9 @@ bool musicplayer_callCallback(void) {
 }
 
 void musicplayer_update(void) {
+    if (musicplayer_sleepTimer_check()) {
+        return;
+    }
     if (!musicplayer_callCallback()) {
         musicplayer_screenUpdate(false);
     }
@@ -464,6 +490,7 @@ bool musicplayer_home(void) {
             musicPlayerTrackPosition = audio_getPosition();
         }
         audio_free_music();
+        musicplayer_sleepTimer_clear();
         return true;
     } else {
         musicplayer_screenActivate();
@@ -530,6 +557,7 @@ bool musicplayer_isNewAlbum(const char *fileName, char *lastAlbum) {
 void musicplayer_init(void) {
     musicplayer_autosleep_lock();
     musicplayer_screenActivate();
+    musicplayer_sleepTimer_arm();
 
     if (musicPlayerTracksList != NULL) {
         return musicplayer_load();

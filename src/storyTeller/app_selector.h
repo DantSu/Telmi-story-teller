@@ -245,6 +245,18 @@ void app_save(void) {
     }
 }
 
+void app_onUserActivity(void) {
+    if (!appOpened || !audio_isSleepFadeActive()) {
+        return;
+    }
+    audio_cancelSleepFade();
+    if (appIndex == APP_STORIES || appIndex == APP_NIGHTMODE) {
+        stories_sleepTimer_arm();
+    } else if (appIndex == APP_MUSIC) {
+        musicplayer_sleepTimer_arm();
+    }
+}
+
 void app_init(void) {
     cJSON *savedState = json_load(APP_SAVEFILE);
     if (json_getInt(savedState, "app", &appIndex)) {

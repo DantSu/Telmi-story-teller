@@ -78,6 +78,9 @@ static long int storyScreenEnableEndTime = 0;
 static long storyLastPlayingTime = 0;
 static int storyPlayingTime = 0;
 
+static long int storySleepTimerEnd = 0; // 0 = timer disabled
+static bool storySleepPendingEnd = false;
+
 static void (*callback_stories_autoplay)(void);
 
 static void (*callback_stories_nightMode)(void);
@@ -272,11 +275,41 @@ void stories_loadCurrentSession() {
 }
 
 
+void stories_sleepTimer_arm(void) {
+    int minutes = parameters_getStorySleepTimerMinutes();
+    storySleepPendingEnd = false;
+    storySleepTimerEnd = (minutes > 0) ? (get_time() + (long int) minutes * 60L) : 0;
+}
+
+void stories_sleepTimer_clear(void) {
+    storySleepTimerEnd = 0;
+    storySleepPendingEnd = false;
+    audio_cancelSleepFade();
+}
+
+bool stories_sleepTimer_check(void) {
+    if (audio_isSleepFadeCompleted()) {
+        stories_sleepTimer_clear();
+        autosleep_forceSleep();
+        return true;
+    }
+    if (storySleepTimerEnd > 0 && !storySleepPendingEnd && !audio_isSleepFadeActive() && get_time() >= storySleepTimerEnd) {
+        bool inEpisode = (storyAutoplay || storiesNightModePlaying) && audio_isPlaying() && !audio_isPaused();
+        if (parameters_getSleepTimerFinishEpisode() && inEpisode) {
+            storySleepPendingEnd = true;
+        } else {
+            audio_startSleepFade(parameters_getSleepFadeSeconds());
+        }
+    }
+    return false;
+}
+
 void stories_nightMode_reset(void) {
     storiesNightModeEnabled = false;
     storiesNightModePlaying = false;
     storyShowTimeline = false;
     storiesNightModeIndex = 0;
+    stories_sleepTimer_clear();
     for (int i = 0; i < MAX_STORIES_NIGHT_MODE; ++i) {
         storiesNightModePlaylist[i][0] = '\0';
     }
@@ -321,6 +354,7 @@ void stories_nightMode_play(void) {
 
 void stories_nightMode_resume(void) {
     autosleep_lock();
+    stories_sleepTimer_arm();
 
     video_displayBlackScreen();
     display_setScreen(false);
@@ -339,6 +373,11 @@ void stories_nightMode_start(void) {
 }
 
 void stories_nightMode_next(void) {
+    if (storySleepPendingEnd) {
+        stories_sleepTimer_clear();
+        autosleep_forceSleep();
+        return;
+    }
     ++storiesNightModeIndex;
     if (stories_nightMode_count() > storiesNightModeIndex) {
         storyTime = 0;
@@ -347,6 +386,7 @@ void stories_nightMode_next(void) {
         storiesNightModePlaying = false;
         storyShowTimeline = false;
         callback_stories_audio_hook = NULL;
+        stories_sleepTimer_clear();
         autosleep_unlock(5, 5);
     }
 }
@@ -870,6 +910,10 @@ void stories_load(void) {
 
     stories_loadCurrentSession();
 
+    if (!storiesNightModeEnabled) {
+        stories_sleepTimer_arm();
+    }
+
     char story_path[STR_MAX];
     sprintf(story_path, "%s%s/nodes.json", STORIES_RESOURCES, storiesList[storyIndex]);
     storyJson = json_load(story_path);
@@ -1165,6 +1209,11 @@ void stories_ok() {
 
 
 void stories_autoplay(void) {
+    if (storySleepPendingEnd) {
+        stories_sleepTimer_clear();
+        autosleep_forceSleep();
+        return;
+    }
     storyOkAction = true;
     stories_ok();
 }
@@ -1222,6 +1271,7 @@ void stories_save(void) {
 }
 
 void stories_reset(void) {
+    stories_sleepTimer_clear();
     callback_stories_audio_hook = NULL;
     storyAutoplay = false;
     storyOkAction = true;
@@ -1256,6 +1306,9 @@ bool stories_callCallback(void) {
 }
 
 void stories_update(void) {
+    if (stories_sleepTimer_check()) {
+        return;
+    }
     if (!stories_callCallback()) {
         stories_screenUpdate();
     }

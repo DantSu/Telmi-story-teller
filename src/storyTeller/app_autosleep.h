@@ -38,6 +38,12 @@ void autosleep_lock(void) {
     app_autosleep_locked = true;
 }
 
+// Force the main loop to take the clean autosleep shutdown path on the next tick.
+void autosleep_forceSleep(void) {
+    app_autosleep_locked = false;
+    app_autosleep_time = 0;
+}
+
 void autosleep_unlock(int timeScreenOn, int timeScreenOff) {
     app_autosleep_timeScreenOn = timeScreenOn;
     app_autosleep_timeScreenOff = timeScreenOff;

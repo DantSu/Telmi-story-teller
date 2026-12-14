@@ -113,6 +113,7 @@ int main(int argc, char *argv[]) {
                         break;
                     }
                     autosleep_keepAwake();
+                    app_onUserActivity();
                     switch (ev.code) {
                         case HW_BTN_POWER:
                             startPowerPressed = false;
