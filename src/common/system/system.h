@@ -39,22 +39,35 @@ void system_shutdown(void)
  */
 void system_powersave(bool enabled)
 {
-    static uint32_t saved_min_freq;
-    static char saved_governor[16];
+    static bool powersave_active = false;
+    static uint32_t saved_min_freq = 0;
+    static char saved_governor[16] = "";
     FILE *fp;
+
+    if (enabled == powersave_active) {
+        return;
+    }
 
     if (enabled) {
         // save values for restoring later
+        saved_min_freq = 0;
+        saved_governor[0] = '\0';
         file_get(fp, CPU_SCALING_MIN_FREQ, "%u", &saved_min_freq);
         file_get(fp, CPU_SCALING_GOVERNOR, "%15s", saved_governor);
         // set powersaving values
         file_put(fp, CPU_SCALING_MIN_FREQ, "%u", 0);
         file_put(fp, CPU_SCALING_GOVERNOR, "%s", "powersave");
+        powersave_active = true;
     }
     else {
         // restore
-        file_put(fp, CPU_SCALING_MIN_FREQ, "%u", saved_min_freq);
-        file_put(fp, CPU_SCALING_GOVERNOR, "%s", saved_governor);
+        if (saved_min_freq > 0) {
+            file_put(fp, CPU_SCALING_MIN_FREQ, "%u", saved_min_freq);
+        }
+        if (saved_governor[0] != '\0') {
+            file_put(fp, CPU_SCALING_GOVERNOR, "%s", saved_governor);
+        }
+        powersave_active = false;
     }
 }
 

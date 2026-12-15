@@ -118,6 +118,7 @@ void display_setScreen(bool enabled) {
     file_write(GPIO_DIR1 "unexport", "4", 1);
 
     if (enabled) {
+        system_powersave(false);
         // re-enable brightness control
         file_write(PWM_DIR "export", "0", 1);
         file_write(PWM_DIR "pwm0/enable", "0", 1);
@@ -125,6 +126,7 @@ void display_setScreen(bool enabled) {
         display_restore();
     } else {
         display_save();
+        system_powersave(true);
     }
 
     display_enabled = enabled;

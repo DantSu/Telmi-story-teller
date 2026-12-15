@@ -82,7 +82,8 @@ int main(int argc, char *argv[]) {
         app_update();
         headphone_check();
 
-        if (poll(fds, 1, 0) > 0) {
+        int pollTimeoutMs = display_enabled ? 20 : 50;
+        if (poll(fds, 1, pollTimeoutMs) > 0) {
             if (!keyinput_isValid()) {
                 continue;
             }
