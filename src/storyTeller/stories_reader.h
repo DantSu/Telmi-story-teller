@@ -241,6 +241,13 @@ bool stories_loadJsonSession(char *pathJson) {
             }
         }
         json_getDouble(savedState, "storyTime", &storyTime);
+        int rewindSec = parameters_getStoryResumeRewindSeconds();
+        if (rewindSec > 0 && storyTime > 0.0) {
+            storyTime -= (double) rewindSec;
+            if (storyTime < 0.0) {
+                storyTime = 0.0;
+            }
+        }
         return true;
     }
     return false;
