@@ -16,6 +16,7 @@ static bool app_parameters_storyDisplayTiles = false;
 static bool app_parameters_storyDisableNightMode = false;
 static bool app_parameters_storyDisableTimeline = false;
 static bool app_parameters_musicDisableRepeatModes = false;
+static int app_parameters_lowBatteryShutdownPercent = 3;
 
 #define APP_PARAMETERS_PATH "/mnt/SDCARD/Saves/.parameters"
 
@@ -79,6 +80,10 @@ bool parameters_getMusicDisableRepeatModes() {
     return app_parameters_musicDisableRepeatModes;
 }
 
+int parameters_getLowBatteryShutdownPercent(void) {
+    return app_parameters_lowBatteryShutdownPercent;
+}
+
 void parameters_init(void) {
     cJSON *parameters = json_load(APP_PARAMETERS_PATH);
     if (parameters != NULL) {
@@ -100,6 +105,12 @@ void parameters_init(void) {
         }
         if (!cJSON_IsNull(cJSON_GetObjectItem(parameters, "musicDisableRepeatModes"))) {
             json_getBool(parameters, "musicDisableRepeatModes", &app_parameters_musicDisableRepeatModes);
+        }
+        json_getInt(parameters, "lowBatteryShutdownPercent", &app_parameters_lowBatteryShutdownPercent);
+        if (app_parameters_lowBatteryShutdownPercent < 0) {
+            app_parameters_lowBatteryShutdownPercent = 0;
+        } else if (app_parameters_lowBatteryShutdownPercent > 20) {
+            app_parameters_lowBatteryShutdownPercent = 20;
         }
     }
 }

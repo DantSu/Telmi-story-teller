@@ -154,23 +154,34 @@ void video_screenWriteFont(const char *text, TTF_Font *font, SDL_Color color, in
 
 void video_showBattery(void) {
     int batteryPercentage = app_battery_getPercentage();
+    char strBatteryPercent[8];
     SDL_Color colorBattery;
-    if (batteryPercentage < 6) {
-        colorBattery = colorRed;
-        video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryEmpty.png", 531, 2, 76);
-    } else if (batteryPercentage < 20) {
-        colorBattery = colorOrange;
-        video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryLow.png", 531, 2, 76);
-    } else if (batteryPercentage < 60) {
-        colorBattery = colorWhite60;
-        video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryMedium.png", 531, 2, 76);
-    } else {
+    if (batteryPercentage >= 500) {
         colorBattery = colorWhite60;
         video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryFull.png", 531, 2, 76);
+        strcpy(strBatteryPercent, "CHG");
+    } else {
+        if (batteryPercentage < 0) {
+            batteryPercentage = 0;
+        } else if (batteryPercentage > 100) {
+            batteryPercentage = 100;
+        }
+        if (batteryPercentage < 6) {
+            colorBattery = colorRed;
+            video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryEmpty.png", 531, 2, 76);
+        } else if (batteryPercentage < 20) {
+            colorBattery = colorOrange;
+            video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryLow.png", 531, 2, 76);
+        } else if (batteryPercentage < 60) {
+            colorBattery = colorWhite60;
+            video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryMedium.png", 531, 2, 76);
+        } else {
+            colorBattery = colorWhite60;
+            video_screenAddImage(SYSTEM_RESOURCES, "storytellerBatteryFull.png", 531, 2, 76);
+        }
+        snprintf(strBatteryPercent, sizeof(strBatteryPercent), "%i%%", batteryPercentage);
     }
 
-    char strBatteryPercent[6];
-    sprintf(strBatteryPercent, "%i%%", batteryPercentage);
     video_screenWriteFont(strBatteryPercent, fontRegular16, colorBattery, 555, 2, SDL_ALIGN_CENTER);
 }
 

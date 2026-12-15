@@ -72,7 +72,9 @@ int main(int argc, char *argv[]) {
     long startPowerPressedTime = 0;
 
     while (1) {
-        if (autosleep_isSleepingTime() || (startPowerPressed && (get_time() - startPowerPressedTime) > 1)) {
+        if (autosleep_isSleepingTime() ||
+            app_battery_isCritical(parameters_getLowBatteryShutdownPercent()) ||
+            (startPowerPressed && (get_time() - startPowerPressedTime) > 1)) {
             goto exit_loop;
         }
 
