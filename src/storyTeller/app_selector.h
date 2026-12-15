@@ -245,6 +245,12 @@ void app_save(void) {
     }
 }
 
+void app_pauseIfPlaying(void) {
+    if (appOpened && audio_isPlaying() && !audio_isPaused()) {
+        app_pause();
+    }
+}
+
 void app_init(void) {
     cJSON *savedState = json_load(APP_SAVEFILE);
     if (json_getInt(savedState, "app", &appIndex)) {

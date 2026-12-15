@@ -32,6 +32,13 @@ bool app_volume_down(void) {
     return app_volume_show();
 }
 
+void app_volume_enforceCap(void) {
+    int maxVol = parameters_getAudioVolumeMax();
+    if (settings.volume > maxVol) {
+        settings_setVolume(maxVol, true);
+    }
+}
+
 bool app_volume_checkDisplay(void) {
     if(app_volume_showed && app_volume_showedTime <= get_time()) {
         app_volume_showed = false;

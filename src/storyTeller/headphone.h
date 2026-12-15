@@ -10,6 +10,8 @@
 
 #include "system/device_model.h"
 #include "system/settings.h"
+#include "./app_parameters.h"
+#include "./app_volume.h"
 #include "./logs_helper.h"
 
 //
@@ -97,6 +99,7 @@ void headphone_init(void) {
         headphone_last_state = headphone_gpioReadInt(HEADPHONE_DETECT_GPIO);
         if (headphone_last_state != -1) {
             headphone_gpioWriteInt(AUDIO_SWITCH_GPIO, headphone_last_state);
+            parameters_setHeadphoneConnected(headphone_last_state == 1);
         }
     }
 
@@ -106,23 +109,27 @@ void headphone_init(void) {
     writeLog("headphone", msg);
 }
 
-void headphone_check(void) {
-    if (!headphone_available) return;
+// Returns true when headphones were just disconnected (edge 1 -> 0).
+bool headphone_check(void) {
+    if (!headphone_available) return false;
 
     long now_ms = headphone_nowMs();
-    if (now_ms - headphone_last_check_ms < HEADPHONE_CHECK_INTERVAL_MS) return;
+    if (now_ms - headphone_last_check_ms < HEADPHONE_CHECK_INTERVAL_MS) return false;
     headphone_last_check_ms = now_ms;
 
     int current = headphone_gpioReadInt(HEADPHONE_DETECT_GPIO);
-    if (current == -1) return;
+    if (current == -1) return false;
 
     if (current != headphone_last_state) {
+        bool disconnected = (headphone_last_state == 1 && current == 0);
         headphone_last_state = current;
         // Commute le routage audio : 1 = casque (HP coupé), 0 = HP
         headphone_gpioWriteInt(AUDIO_SWITCH_GPIO, current);
+        parameters_setHeadphoneConnected(current == 1);
 
         if (current == 1) {
-            // Restauration du volume à la connexion (comportement keymon)
+            // Enforce headphone volume cap before restoring audio output
+            app_volume_enforceCap();
             settings_setVolume(settings.volume, true);
         }
 
@@ -130,7 +137,9 @@ void headphone_check(void) {
         snprintf(msg, sizeof(msg), "headphone %s",
                  current ? "connected" : "disconnected");
         writeLog("headphone", msg);
+        return disconnected;
     }
+    return false;
 }
 
 #endif // STORYTELLER_HEADPHONE__
