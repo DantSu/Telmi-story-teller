@@ -36,7 +36,7 @@ static SDL_Surface *appSurface = NULL;
 static SDL_Texture *texture = NULL;
 static SDL_Renderer *renderer = NULL;
 
-#define SURFACE_CACHE_SIZE 32
+#define SURFACE_CACHE_SIZE 64
 
 typedef struct {
     uint64_t hash;
@@ -113,6 +113,83 @@ void video_drawRectangle(int x, int y, int width, int height, Uint8 r, Uint8 g, 
     SDL_FillRect(appSurface, &(SDL_Rect) {x, y, width, height}, SDL_MapRGB(appSurface->format, r, g, b));
 }
 
+static SDL_Surface *video_scaleSurfaceFast(SDL_Surface *src, int dstW) {
+    if (src == NULL || src->w <= 0 || src->h <= 0 || dstW <= 0) {
+        return NULL;
+    }
+    int dstH = (int) (((int64_t) src->h * (int64_t) dstW + src->w / 2) / src->w);
+    if (dstH < 1) {
+        dstH = 1;
+    }
+
+    // Exact integer shrink factor: use SDL_gfx's fast integer box shrinker
+    if (src->w > dstW && (src->w % dstW) == 0) {
+        int factor = src->w / dstW;
+        if (factor >= 2 && (src->h % factor) == 0) {
+            return shrinkSurface(src, factor, factor);
+        }
+    }
+
+    // General downscale: pure-integer area-averaging box filter (crisp + fast + alpha-safe)
+    if (src->w > dstW && src->h > dstH) {
+        SDL_Surface *rgba = SDL_ConvertSurfaceFormat(src, SDL_PIXELFORMAT_ARGB8888, 0);
+        if (rgba == NULL) {
+            return zoomSurface(src, (double) dstW / (double) src->w, (double) dstW / (double) src->w, SMOOTHING_ON);
+        }
+        SDL_Surface *dst = SDL_CreateRGBSurfaceWithFormat(0, dstW, dstH, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (dst == NULL) {
+            SDL_FreeSurface(rgba);
+            return NULL;
+        }
+        SDL_SetSurfaceBlendMode(dst, SDL_BLENDMODE_BLEND);
+
+        const uint32_t *srcPixels = (const uint32_t *) rgba->pixels;
+        uint32_t *dstPixels = (uint32_t *) dst->pixels;
+        int srcPitch = rgba->pitch / 4;
+        int dstPitch = dst->pitch / 4;
+        int srcW = rgba->w;
+        int srcH = rgba->h;
+
+        for (int dy = 0; dy < dstH; ++dy) {
+            int sy0 = (dy * srcH) / dstH;
+            int sy1 = ((dy + 1) * srcH) / dstH;
+            if (sy1 <= sy0) sy1 = sy0 + 1;
+            if (sy1 > srcH) sy1 = srcH;
+            uint32_t *dstRow = dstPixels + dy * dstPitch;
+
+            for (int dx = 0; dx < dstW; ++dx) {
+                int sx0 = (dx * srcW) / dstW;
+                int sx1 = ((dx + 1) * srcW) / dstW;
+                if (sx1 <= sx0) sx1 = sx0 + 1;
+                if (sx1 > srcW) sx1 = srcW;
+
+                uint32_t sumA = 0, sumR = 0, sumG = 0, sumB = 0;
+                uint32_t count = (uint32_t) ((sy1 - sy0) * (sx1 - sx0));
+                for (int sy = sy0; sy < sy1; ++sy) {
+                    const uint32_t *srcRow = srcPixels + sy * srcPitch;
+                    for (int sx = sx0; sx < sx1; ++sx) {
+                        uint32_t p = srcRow[sx];
+                        sumA += (p >> 24) & 0xFF;
+                        sumR += (p >> 16) & 0xFF;
+                        sumG += (p >> 8) & 0xFF;
+                        sumB += p & 0xFF;
+                    }
+                }
+                dstRow[dx] = ((sumA / count) << 24) |
+                             ((sumR / count) << 16) |
+                             ((sumG / count) << 8) |
+                             (sumB / count);
+            }
+        }
+        SDL_FreeSurface(rgba);
+        return dst;
+    }
+
+    // Upscaling fallback
+    double scale = (double) dstW / (double) src->w;
+    return zoomSurface(src, scale, scale, SMOOTHING_ON);
+}
+
 void video_screenAddImage(const char *dir, char *name, int x, int y, int width) {
     char imagePath[STR_MAX * 2];
     sprintf(imagePath, "%s%s", dir, name);
@@ -132,7 +209,7 @@ void video_screenAddImage(const char *dir, char *name, int x, int y, int width) 
     }
 
     if (width != image->w) {
-        SDL_Surface *imageScaled = rotozoomSurface(image, 0.0, (double) width / (double) image->w, 1);
+        SDL_Surface *imageScaled = video_scaleSurfaceFast(image, width);
         if (imageScaled != NULL) {
             SDL_BlitSurface(imageScaled, NULL, appSurface, &(SDL_Rect) {x, y});
             video_saveCacheSurface(hash, imagePath, imageScaled);
@@ -294,6 +371,13 @@ void video_audio_init(void) {
 
 
 void video_audio_quit(void) {
+    for (int i = 0; i < SURFACE_CACHE_SIZE; ++i) {
+        if (surfaceCache[i].surface != NULL) {
+            SDL_FreeSurface(surfaceCache[i].surface);
+            surfaceCache[i].surface = NULL;
+        }
+    }
+
     TTF_Quit();
 
     mp3_reader_quit();
