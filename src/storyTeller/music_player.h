@@ -6,6 +6,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <dirent.h>
 #include <stdlib.h>
 #include "system/display.h"
@@ -75,6 +76,59 @@ void musicplayer_autosleep_lock(void) {
     autosleep_unlock(parameters_getMusicInactivityTime(), parameters_getMusicInactivityTime());
 }
 
+static void musicplayer_parseTrackMeta(
+        const char *fileName,
+        char *writeTitle, size_t titleSize,
+        char *writeArtist, size_t artistSize,
+        char *fileImageName, size_t imgSize
+) {
+    char imageName[STR_MAX];
+    char imageNameCopy[STR_MAX];
+    size_t len = strlen(fileName);
+    if (len >= 4) {
+        len -= 4;
+    }
+    if (len >= sizeof(imageName) - 5) {
+        len = sizeof(imageName) - 5;
+    }
+    memcpy(imageName, fileName, len);
+    imageName[len] = '\0';
+    strcpy(imageNameCopy, imageName);
+
+    snprintf(fileImageName, imgSize, "%s.png", imageName);
+    writeTitle[0] = '\0';
+    writeArtist[0] = '\0';
+
+    char *artist = strtok(imageNameCopy, "_");
+    char *album = strtok(NULL, "_");
+    char *track = strtok(NULL, "_");
+    char *title = strtok(NULL, "_");
+
+    if (artist != NULL && album != NULL && track != NULL && title != NULL) {
+        snprintf(writeTitle, titleSize, "%s. %s", track, title);
+        snprintf(writeArtist, artistSize, "%s - %s", artist, album);
+    } else if (artist != NULL && album != NULL && track != NULL) {
+        snprintf(writeTitle, titleSize, "%s", track);
+        snprintf(writeArtist, artistSize, "%s - %s", artist, album);
+    } else if (artist != NULL && album != NULL) {
+        snprintf(writeTitle, titleSize, "%s", album);
+        snprintf(writeArtist, artistSize, "%s", artist);
+    } else {
+        const char *dash = strstr(imageName, " - ");
+        if (dash != NULL) {
+            size_t artistLen = (size_t) (dash - imageName);
+            if (artistLen >= artistSize) {
+                artistLen = artistSize - 1;
+            }
+            memcpy(writeArtist, imageName, artistLen);
+            writeArtist[artistLen] = '\0';
+            snprintf(writeTitle, titleSize, "%s", dash + 3);
+        } else {
+            snprintf(writeTitle, titleSize, "%s", imageName);
+        }
+    }
+}
+
 void musicplayer_interfaceplayer_drawSideMusic(int index, int top) {
     int mIndex = musicPlayerTrackIndex + index;
 
@@ -88,26 +142,19 @@ void musicplayer_interfaceplayer_drawSideMusic(int index, int top) {
         return;
     }
 
-    char fileImageName[STR_MAX], writeTitle[STR_MAX], writeArtist[STR_MAX],
-            imageName[STR_MAX - 4], imageNameCopy[STR_MAX - 4], imageNameDelimiter[] = "_";
-
-    int length = strlen(musicPlayerTracksList[mIndex]) - 4;
-    strncpy(imageName, musicPlayerTracksList[mIndex], length);
-    imageName[length] = '\0';
-    strcpy(imageNameCopy, imageName);
-
-    char *artist = strtok(imageNameCopy, imageNameDelimiter);
-    char *album = strtok(NULL, imageNameDelimiter);
-    char *track = strtok(NULL, imageNameDelimiter);
-    char *title = strtok(NULL, imageNameDelimiter);
-
-    sprintf(writeTitle, "%s. %s", track, title);
-    sprintf(writeArtist, "%s - %s", artist, album);
-    sprintf(fileImageName, "%s.png", imageName);
+    char fileImageName[STR_MAX], writeTitle[STR_MAX], writeArtist[STR_MAX];
+    musicplayer_parseTrackMeta(
+            musicPlayerTracksList[mIndex],
+            writeTitle, sizeof(writeTitle),
+            writeArtist, sizeof(writeArtist),
+            fileImageName, sizeof(fileImageName)
+    );
 
     video_screenAddImage(MUSICPLAYER_RESOURCES, fileImageName, 55, top + 9, 64);
     video_screenWriteFont(writeTitle, fontBold20, colorWhite60, 150, top + 17, SDL_ALIGN_LEFT);
-    video_screenWriteFont(writeArtist, fontRegular16, colorWhite60, 150, top + 43, SDL_ALIGN_LEFT);
+    if (writeArtist[0] != '\0') {
+        video_screenWriteFont(writeArtist, fontRegular16, colorWhite60, 150, top + 43, SDL_ALIGN_LEFT);
+    }
 }
 
 void musicplayer_interfaceplayer_drawInterface(bool forceDraw) {
@@ -119,29 +166,20 @@ void musicplayer_interfaceplayer_drawInterface(bool forceDraw) {
 
     int musicDuration = audio_getDuration();
 
-    char fileImageName[STR_MAX], writeTitle[STR_MAX], writeArtist[STR_MAX], writeDuration[STR_MAX], writeTime[STR_MAX],
-            imageName[STR_MAX - 4], imageNameCopy[STR_MAX - 4], imageNameDelimiter[] = "_";
+    char fileImageName[STR_MAX], writeTitle[STR_MAX], writeArtist[STR_MAX], writeDuration[STR_MAX], writeTime[STR_MAX];
+    musicplayer_parseTrackMeta(
+            musicPlayerTracksList[musicPlayerTrackIndex],
+            writeTitle, sizeof(writeTitle),
+            writeArtist, sizeof(writeArtist),
+            fileImageName, sizeof(fileImageName)
+    );
 
-    int length = strlen(musicPlayerTracksList[musicPlayerTrackIndex]) - 4;
-    strncpy(imageName, musicPlayerTracksList[musicPlayerTrackIndex], length);
-    imageName[length] = '\0';
-    strcpy(imageNameCopy, imageName);
-
-    char *artist = strtok(imageNameCopy, imageNameDelimiter);
-    char *album = strtok(NULL, imageNameDelimiter);
-    char *track = strtok(NULL, imageNameDelimiter);
-    char *title = strtok(NULL, imageNameDelimiter);
-
-
-    sprintf(writeTitle, "%s. %s", track, title);
-    sprintf(writeArtist, "%s - %s", artist, album);
     if (musicDuration > 0) {
         sprintf(writeDuration, "%i:%02i", musicDuration / 60, musicDuration % 60);
     } else {
         sprintf(writeDuration, "-:--");
     }
     sprintf(writeTime, "%i:%02i", musicPosition / 60, musicPosition % 60);
-    sprintf(fileImageName, "%s.png", imageName);
 
     video_screenBlack();
     if (musicDuration > 0) {
@@ -150,7 +188,9 @@ void musicplayer_interfaceplayer_drawInterface(bool forceDraw) {
     video_screenAddImage(SYSTEM_RESOURCES, "musicPlayer.png", 0, 0, 640);
     video_screenAddImage(MUSICPLAYER_RESOURCES, fileImageName, 24, 176, 128);
     video_screenWriteFont(writeTitle, fontBold24, colorWhite, 185, 190, SDL_ALIGN_LEFT);
-    video_screenWriteFont(writeArtist, fontRegular20, colorWhite, 185, 222, SDL_ALIGN_LEFT);
+    if (writeArtist[0] != '\0') {
+        video_screenWriteFont(writeArtist, fontRegular20, colorWhite, 185, 222, SDL_ALIGN_LEFT);
+    }
     video_screenWriteFont(writeTime, fontRegular18, colorWhite, 185, 275, SDL_ALIGN_LEFT);
     video_screenWriteFont(writeDuration, fontRegular18, colorWhite, 605, 275, SDL_ALIGN_RIGHT);
     if (!parameters_getMusicDisableRepeatModes()) {
@@ -508,16 +548,25 @@ void musicplayer_save(void) {
 }
 
 bool musicplayer_isMp3File(const char *fileName) {
-    return strcmp((char *) fileName + strlen(fileName) - 4, ".mp3") == 0;
+    size_t len = strlen(fileName);
+    return len >= 4 && strcasecmp(fileName + len - 4, ".mp3") == 0;
 }
 
 bool musicplayer_isNewAlbum(const char *fileName, char *lastAlbum) {
-    char *pointer = strchr(fileName, '_');
-    pointer = strchr(pointer + 1, '_');
-
     char albumName[STR_MAX];
-    strncpy(albumName, fileName, pointer - fileName);
-    albumName[pointer - fileName] = '\0';
+    const char *first = strchr(fileName, '_');
+    const char *second = (first != NULL) ? strchr(first + 1, '_') : NULL;
+
+    if (second != NULL) {
+        size_t len = (size_t) (second - fileName);
+        if (len >= sizeof(albumName)) {
+            len = sizeof(albumName) - 1;
+        }
+        memcpy(albumName, fileName, len);
+        albumName[len] = '\0';
+    } else {
+        strcpy(albumName, "_default_");
+    }
 
     if (strcmp(albumName, lastAlbum) == 0) {
         return false;
@@ -543,6 +592,9 @@ void musicplayer_init(void) {
     DIR *d;
     struct dirent *dir;
     d = opendir(MUSICPLAYER_RESOURCES);
+    if (d == NULL) {
+        return musicplayer_load();
+    }
     while ((dir = readdir(d)) != NULL) {
         if (dir->d_type == DT_REG && musicplayer_isMp3File(dir->d_name)) {
             musicPlayerTracksCount++;

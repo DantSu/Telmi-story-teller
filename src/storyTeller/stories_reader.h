@@ -1283,6 +1283,10 @@ void stories_init(void) {
     DIR *d;
     struct dirent *dir;
     d = opendir(STORIES_RESOURCES);
+    if (d == NULL) {
+        storiesCount = 0;
+        return stories_title();
+    }
 
     while ((dir = readdir(d)) != NULL) {
         if (dir->d_type == DT_DIR && strcmp(dir->d_name, ".") != 0 && strcmp(dir->d_name, "..") != 0) {
@@ -1317,15 +1321,17 @@ void stories_init(void) {
     }
 
     d = opendir(STORIES_SAVES);
-    while ((dir = readdir(d)) != NULL) {
-        if (dir->d_type == DT_REG) {
-            int sIndex = stories_getStoryIndex(dir->d_name);
-            if(sIndex != -1) {
-                storiesHasSaveList[sIndex] = true;
+    if (d != NULL) {
+        while ((dir = readdir(d)) != NULL) {
+            if (dir->d_type == DT_REG) {
+                int sIndex = stories_getStoryIndex(dir->d_name);
+                if(sIndex != -1) {
+                    storiesHasSaveList[sIndex] = true;
+                }
             }
         }
+        closedir(d);
     }
-    closedir(d);
 
     if (stories_loadSession(APP_SAVEFILE)) {
         if (storiesNightModeEnabled) {
