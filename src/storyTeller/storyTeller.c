@@ -184,6 +184,26 @@ int main(int argc, char *argv[]) {
                         }
                     } else {
                         switch (ev.code) {
+                            case HW_BTN_L1:
+                                if (time_wait()) {
+                                    app_prevAlbum();
+                                }
+                                break;
+                            case HW_BTN_R1:
+                                if (time_wait()) {
+                                    app_nextAlbum();
+                                }
+                                break;
+                            case HW_BTN_L2:
+                                if (time_wait()) {
+                                    app_prevAlbumPage();
+                                }
+                                break;
+                            case HW_BTN_R2:
+                                if (time_wait()) {
+                                    app_nextAlbumPage();
+                                }
+                                break;
                             case HW_BTN_VOLUME_DOWN:
                                 forceRefreshScreen = app_volume_down();
                                 break;

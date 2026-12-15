@@ -22,6 +22,7 @@
 
 #define SYSTEM_RESOURCES "/mnt/SDCARD/.tmp_update/res/"
 #define MUSICPLAYER_RESOURCES "/mnt/SDCARD/Music/"
+#define MUSICPLAYER_STATE_FILE "/mnt/SDCARD/Saves/.music_state"
 
 #define MUSICPLAYER_MODE_PLAYER 0
 #define MUSICPLAYER_MODE_ALBUM 1
@@ -46,6 +47,28 @@ static long int musicPlayerLastActivity = 0;
 
 static void (*callback_musicplayer_autoplay)(void);
 
+
+static void musicplayer_saveState(void) {
+    file_save(MUSICPLAYER_STATE_FILE, "{\"repeatMode\":%d}", musicPlayerRepeatMode);
+}
+
+static void musicplayer_loadState(void) {
+    if (parameters_getMusicDisableRepeatModes()) {
+        musicPlayerRepeatMode = MUSICPLAYER_REPEAT_ALL;
+        return;
+    }
+    cJSON *state = json_load(MUSICPLAYER_STATE_FILE);
+    if (state == NULL) {
+        return;
+    }
+    int mode = MUSICPLAYER_REPEAT_ALL;
+    if (json_getInt(state, "repeatMode", &mode) &&
+        mode >= MUSICPLAYER_REPEAT_ALL &&
+        mode <= MUSICPLAYER_REPEAT_TITLE) {
+        musicPlayerRepeatMode = mode;
+    }
+    cJSON_Delete(state);
+}
 
 void musicplayer_saveSession(void) {
     file_save(
@@ -427,6 +450,7 @@ void musicplayer_ok(void) {
             } else if (musicPlayerRepeatMode < MUSICPLAYER_REPEAT_ALL) {
                 musicPlayerRepeatMode = MUSICPLAYER_REPEAT_TITLE;
             }
+            musicplayer_saveState();
             musicplayer_interfaceplayer_drawInterface(true);
         }
     } else {
@@ -437,6 +461,41 @@ void musicplayer_ok(void) {
     }
 }
 
+
+void musicplayer_jumpAlbum(int direction) {
+    if (musicPlayerTracksCount == 0 || musicPlayerAlbumsCount <= 1) {
+        return;
+    }
+    musicplayer_screenActivate();
+    if (musicPlayerMode == MUSICPLAYER_MODE_PLAYER) {
+        int curAlbum = musicplayer_getCurrentAlbumIndex();
+        int nextAlbum = (curAlbum + direction + musicPlayerAlbumsCount) % musicPlayerAlbumsCount;
+        musicPlayerTrackPosition = 0.0;
+        musicPlayerTrackIndex = musicPlayerAlbumsIndex[nextAlbum];
+        musicplayer_load();
+    } else {
+        musicplayer_changeAlbum(direction);
+    }
+}
+
+void musicplayer_jumpPage(int direction) {
+    if (musicPlayerTracksCount == 0) {
+        return;
+    }
+    musicplayer_screenActivate();
+    if (musicPlayerMode == MUSICPLAYER_MODE_ALBUM) {
+        int totalPages = (musicPlayerAlbumsCount + 8) / 9;
+        if (totalPages <= 1) {
+            return;
+        }
+        int curPage = musicPlayerAlbumIndex / 9;
+        int nextPage = (curPage + direction + totalPages) % totalPages;
+        musicPlayerAlbumIndex = nextPage * 9;
+        musicplayer_interfacealbum_draw();
+    } else {
+        musicplayer_jumpAlbum(direction);
+    }
+}
 
 void musicplayer_pause(void) {
     if (musicPlayerTracksCount == 0) {
@@ -504,6 +563,7 @@ void musicplayer_save(void) {
         }
     }
 
+    musicplayer_saveState();
     musicplayer_saveSession();
 }
 
@@ -587,6 +647,7 @@ void musicplayer_init(void) {
         }
     }
 
+    musicplayer_loadState();
     musicplayer_loadSession();
     musicplayer_load();
 }

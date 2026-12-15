@@ -245,6 +245,30 @@ void app_save(void) {
     }
 }
 
+void app_prevAlbum(void) {
+    if (appOpened && appIndex == APP_MUSIC) {
+        musicplayer_jumpAlbum(-1);
+    }
+}
+
+void app_nextAlbum(void) {
+    if (appOpened && appIndex == APP_MUSIC) {
+        musicplayer_jumpAlbum(1);
+    }
+}
+
+void app_prevAlbumPage(void) {
+    if (appOpened && appIndex == APP_MUSIC) {
+        musicplayer_jumpPage(-1);
+    }
+}
+
+void app_nextAlbumPage(void) {
+    if (appOpened && appIndex == APP_MUSIC) {
+        musicplayer_jumpPage(1);
+    }
+}
+
 void app_init(void) {
     cJSON *savedState = json_load(APP_SAVEFILE);
     if (json_getInt(savedState, "app", &appIndex)) {
