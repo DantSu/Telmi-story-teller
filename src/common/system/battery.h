@@ -1,6 +1,7 @@
 #ifndef BATTERY_H__
 #define BATTERY_H__
 
+#include "system/axp.h"
 #include "system/device_model.h"
 #include "system/system.h"
 #include "utils/file.h"
@@ -73,18 +74,23 @@ bool battery_isCharging(void)
 
         return charging == '1';
     } else if (HAS_AXP()) {
+        int status = axp_read(0x00);
+        if (status >= 0) {
+            return (status & 0x04) != 0;
+        }
         char *cmd = "cd /customer/app/ ; ./axp_test";
         int batJsonSize = 100;
         char buf[batJsonSize];
-        int charge_number;
+        int charge_number = 0;
 
-        FILE *fp;
-        fp = popen(cmd, "r");
-        if (fgets(buf, batJsonSize, fp) != NULL) {
-            sscanf(buf, "{\"battery\":%*d, \"voltage\":%*d, \"charging\":%d}",
-                   &charge_number);
+        FILE *fp = popen(cmd, "r");
+        if (fp != NULL) {
+            if (fgets(buf, batJsonSize, fp) != NULL) {
+                sscanf(buf, "{\"battery\":%*d, \"voltage\":%*d, \"charging\":%d}",
+                       &charge_number);
+            }
+            pclose(fp);
         }
-        pclose(fp);
         return charge_number == 3;
     }
     return false;

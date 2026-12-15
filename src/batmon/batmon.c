@@ -20,6 +20,7 @@ int main(int argc, char *argv[])
 
     int ticks = CHECK_BATTERY_TIMEOUT_S;
     bool is_charging = false;
+    config_get("battery/warnAt", CONFIG_INT, &warn_at);
 
     while (!quit) {
         if (battery_isCharging()) {
@@ -49,8 +50,6 @@ int main(int argc, char *argv[])
         }
 
         if (!is_suspended) {
-            config_get("battery/warnAt", CONFIG_INT, &warn_at);
-
             if (ticks >= CHECK_BATTERY_TIMEOUT_S) {
                 if (DEVICE_ID == MIYOO283) {
                     adc_value_g = updateADCValue(adc_value_g);
@@ -152,7 +151,7 @@ int updateADCValue(int value)
 int getBatPercMMP()
 {
     char buf[100] = "";
-    int battery_number;
+    int battery_number = 0;
 
     system("cd /customer/app/ ; ./axp_test > /tmp/.axp_result");
 
