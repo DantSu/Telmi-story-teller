@@ -65,6 +65,9 @@ void musicplayer_loadSession(void) {
         json_getDouble(savedState, "musicPosition", &musicPlayerTrackPosition);
         remove(APP_SAVEFILE);
     }
+    if (savedState != NULL) {
+        cJSON_Delete(savedState);
+    }
 }
 
 void musicplayer_autosleep_unlock(void) {
